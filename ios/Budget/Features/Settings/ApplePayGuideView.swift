@@ -36,7 +36,9 @@ struct ApplePayGuideView: View {
         ("Choose Transaction", "Scroll down and tap **Transaction**. Leave every card and category ticked, choose **Run Immediately** and turn off **Notify When Run**. Tap **Next**."),
         ("Add Pebble's action", "Tap **New Blank Automation**, then **Add Action**. Search for **Pebble** and tap **Log Apple Pay Purchase**."),
         ("Fill in the amount", "Tap **Amount** and choose **Shortcut Input**. Then tap the blue **Shortcut Input** and change it to **Amount**."),
-        ("Fill in the shop and card", "Do the same for **Merchant** (pick **Merchant**) and **Card** (pick **Card or Pass**). Tap **Done**. You're set."),
+        ("Fill in the shop and card", "Do the same for **Merchant** (pick **Merchant**) and **Card** (pick **Card or Pass**). Tap **Done**."),
+        ApplePayGuideView.firstPaymentStep,
+        ApplePayGuideView.cardsStep,
     ]
 
     /// iOS 26: or update, then use the one-tap shortcut.
@@ -45,11 +47,20 @@ struct ApplePayGuideView: View {
         ("Come back to Pebble", "Open this screen again. The one-tap shortcut appears here once you're on iOS 27."),
     ]
 
+    /// iOS 27: the ready-made shortcut carries its own Wallet trigger, so there's no automation to
+    /// build and no Notify When Run switch.
     private let steps: [(String, String)] = [
-        ("Add the shortcut", "Tap the button below, then **Add Shortcut**."),
-        ("Switch it on", "Open the new **Pebble: Apple Pay** shortcut and turn on the switch at the top."),
-        ("Keep it to one alert", "In Shortcuts, open the **Automation** tab, tap the Pebble automation and turn off **Notify When Run**. Then you only get Pebble's notification, not one from Shortcuts too."),
+        ("Add the shortcut", "Tap **Add to Shortcuts** below, then **Add Shortcut**."),
+        ("Switch it on", "Open Shortcuts, tap the new **Pebble: Apple Pay** shortcut and turn on its switch if it's off."),
+        ApplePayGuideView.firstPaymentStep,
+        ApplePayGuideView.cardsStep,
     ]
+
+    /// Shared last steps. Without Always Allow, Shortcuts blocks every run and nothing reaches Pebble.
+    static let firstPaymentStep = ("Make your first payment",
+        "Tap to pay in a shop. Shortcuts asks once if the shortcut can use Pebble: tap **Always Allow**. The purchase then shows under **Last Apple Pay purchase** below.")
+    static let cardsStep = ("Check your cards",
+        "Each card appears under **Your cards** after its first payment. Pick the account it pays from, or turn it off to ignore it.")
 
     var body: some View {
         @Bindable var settings = settings
@@ -87,7 +98,7 @@ struct ApplePayGuideView: View {
 
                 if Self.supportsReadyMadeShortcut {
                     Section("Set up in a few seconds") {
-                        stepRows(steps, openShortcutsAt: steps.count - 1)
+                        stepRows(steps, openShortcutsAt: 1)
                     }
 
                     Section {
@@ -181,7 +192,7 @@ struct ApplePayGuideView: View {
                     Text("Your cards")
                 } footer: {
                     if !settings.walletCards.isEmpty {
-                        Text("Turn a card off and Pebble ignores its payments. **Best match** picks the account by the card's name or last digits, or uses your main account.")
+                        Text("Turn a card off and Pebble ignores its payments. **Best match** picks the account by the card's last digits, name or bank, or uses your main account. Tapping a pass, like a gym or transit pass, is ignored.")
                     }
                 }
             } else {
@@ -197,7 +208,6 @@ struct ApplePayGuideView: View {
                 Label("Only in-store taps are caught. Apple Pay inside other apps or on websites, like a ride in a taxi app, doesn't reach Shortcuts, so add those yourself with the + button.", systemImage: "info.circle")
                 Label("Transfers, cash and income also need adding yourself.", systemImage: "banknote")
                 Label("Nothing added after tapping in a shop? Check the shortcut's switch is on, Wallet can send notifications (Settings › Notifications › Wallet) and Wallet can use mobile data. Some banks send the payment to Wallet late, which can make it miss.", systemImage: "bell.badge")
-                Label("The first time it runs, Shortcuts may ask if the shortcut can use Pebble. Tap **Allow** (or **Always Allow**), otherwise Shortcuts blocks it and nothing reaches Pebble.", systemImage: "hand.raised")
                 Label("Shortcuts says the action isn't allowed or Pebble can't be found? Open Pebble once, then pay again. If it still fails, delete the shortcut or automation and set it up again.", systemImage: "arrow.clockwise")
             } header: {
                 Text("Good to know")
