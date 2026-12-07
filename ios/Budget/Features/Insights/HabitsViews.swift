@@ -1,3 +1,4 @@
+import Charts
 import SwiftData
 import SwiftUI
 
@@ -66,34 +67,59 @@ struct ReviewCard: View {
             .minimumScaleFactor(0.8)
     }
 
-    /// A single bar split by the top three categories, with their names underneath.
+    /// A pie chart of the top three categories (plus everything else), with a legend beside it.
     private var topCategories: some View {
-        let top = review.topCategories
-        let rest = max(review.spent - top.reduce(0) { $0 + $1.amount }, 0)
-        return VStack(alignment: .leading, spacing: 8) {
-            GeometryReader { geo in
-                HStack(spacing: 2) {
-                    ForEach(top) { item in
-                        color(item.id).frame(width: max(geo.size.width * share(item.amount), 4))
-                    }
-                    if rest > 0 { Theme.subtleFill }
-                }
-                .clipShape(Capsule())
+        let slices = pieSlices
+        return HStack(spacing: 18) {
+            Chart(slices) { slice in
+                SectorMark(angle: .value("Spent", slice.share), angularInset: 1.5)
+                    .cornerRadius(3)
+                    .foregroundStyle(slice.color)
             }
-            .frame(height: 8)
-            HStack(spacing: 12) {
-                ForEach(top) { item in
-                    HStack(spacing: 5) {
-                        Circle().fill(color(item.id)).frame(width: 7, height: 7)
-                        Text(name(item.id)).lineLimit(1)
+            .chartLegend(.hidden)
+            .frame(width: 104, height: 104)
+
+            VStack(alignment: .leading, spacing: 7) {
+                ForEach(slices) { slice in
+                    HStack(spacing: 7) {
+                        Circle().fill(slice.color).frame(width: 9, height: 9)
+                        Text(slice.name).lineLimit(1)
+                        Spacer(minLength: 6)
+                        Text("\(Int((slice.share * 100).rounded()))%")
+                            .fontWeight(.medium)
+                            .foregroundStyle(.primary)
+                            .monospacedDigit()
                     }
                 }
             }
-            .font(.caption)
+            .font(.subheadline)
             .foregroundStyle(.secondary)
         }
+        .padding(.vertical, 2)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Top spending: " + top.map { name($0.id) }.joined(separator: ", "))
+        .accessibilityLabel("Top spending: " + slices.map { "\($0.name) \(Int(($0.share * 100).rounded())) percent" }
+            .joined(separator: ", "))
+    }
+
+    private struct PieSlice: Identifiable {
+        let id: String
+        let name: String
+        let color: Color
+        let share: Double
+    }
+
+    private var pieSlices: [PieSlice] {
+        let top = review.topCategories
+        var slices = top.map { item in
+            PieSlice(id: item.id?.uuidString ?? "none", name: name(item.id), color: color(item.id),
+                     share: Double(share(item.amount)))
+        }
+        let rest = max(review.spent - top.reduce(0) { $0 + $1.amount }, 0)
+        if rest > 0 {
+            slices.append(PieSlice(id: "other", name: "Everything else", color: Color(.systemGray4),
+                                   share: Double(share(rest))))
+        }
+        return slices
     }
 
     private func share(_ amount: Decimal) -> CGFloat {
