@@ -150,7 +150,35 @@ enum AutoLog {
             guard let institution = account.institution.map(matchKey), institution.count >= 3 else { return false }
             return cardKey.contains(" \(institution) ")
         }
-        return byInstitution.count == 1 ? byInstitution[0].id : nil
+        if byInstitution.count == 1 { return byInstitution[0].id }
+
+        // Then a shared bank or brand word: "UOB One Card" fits "UOB savings account".
+        // Everyday words like "card" or "savings" don't count, and a tie picks nothing.
+        let cardWords = distinctiveWords(card)
+        guard !cardWords.isEmpty else { return nil }
+        let scored = accounts.map { account in
+            let words = distinctiveWords(account.name).union(distinctiveWords(account.institution ?? ""))
+            return (id: account.id, shared: words.intersection(cardWords).count)
+        }
+        guard let best = scored.map(\.shared).max(), best > 0 else { return nil }
+        let winners = scored.filter { $0.shared == best }
+        return winners.count == 1 ? winners[0].id : nil
+    }
+
+    /// Words common to many card and account names, so they can't tell one bank's account from another's.
+    private static let genericWords: Set<String> = [
+        "account", "acct", "card", "cards", "credit", "debit", "savings", "saving", "current", "checking",
+        "cheque", "visa", "mastercard", "master", "amex", "american", "express", "unionpay", "eftpos",
+        "platinum", "gold", "silver", "signature", "infinite", "world", "classic", "premier", "priority",
+        "rewards", "reward", "cashback", "miles", "bank", "the", "my", "and", "pay", "wallet", "everyday",
+        "main", "personal", "business", "joint", "plus", "one", "contactless",
+    ]
+
+    /// The words in a card or account name that could identify its bank, like "uob" or "ocbc".
+    static func distinctiveWords(_ text: String) -> Set<String> {
+        Set(matchKey(text).split(separator: " ").map(String.init).filter { word in
+            word.count >= 3 && !word.allSatisfy(\.isNumber) && !genericWords.contains(word)
+        })
     }
 
     // MARK: Duplicates
