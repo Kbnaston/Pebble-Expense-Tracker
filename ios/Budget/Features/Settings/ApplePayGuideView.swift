@@ -51,7 +51,7 @@ struct ApplePayGuideView: View {
     /// build and no Notify When Run switch.
     private let steps: [(String, String)] = [
         ("Add the shortcut", "Tap **Add to Shortcuts** below, then **Add Shortcut**."),
-        ("Switch it on", "Open Shortcuts, tap the new **Pebble: Apple Pay** shortcut and turn on its switch if it's off."),
+        ("Switch it on", "Open Shortcuts, tap **Automation**, then turn on the switch next to **When I tap a Wallet pass or payment card**. It's green when on."),
         ApplePayGuideView.firstPaymentStep,
         ApplePayGuideView.cardsStep,
     ]
@@ -207,7 +207,7 @@ struct ApplePayGuideView: View {
                 Label("Pebble learns your categories. Change one once and that shop's next purchase follows.", systemImage: "sparkles")
                 Label("Only in-store taps are caught. Apple Pay inside other apps or on websites, like a ride in a taxi app, doesn't reach Shortcuts, so add those yourself with the + button.", systemImage: "info.circle")
                 Label("Transfers, cash and income also need adding yourself.", systemImage: "banknote")
-                Label("Nothing added after tapping in a shop? Check the shortcut's switch is on, Wallet can send notifications (Settings › Notifications › Wallet) and Wallet can use mobile data. Some banks send the payment to Wallet late, which can make it miss.", systemImage: "bell.badge")
+                Label("Nothing added after tapping in a shop? Check the Pebble automation's switch is on in Shortcuts › Automation, Wallet can send notifications (Settings › Notifications › Wallet) and Wallet can use mobile data. Some banks send the payment to Wallet late, which can make it miss.", systemImage: "bell.badge")
                 Label("Shortcuts says the action isn't allowed or Pebble can't be found? Open Pebble once, then pay again. If it still fails, delete the shortcut or automation and set it up again.", systemImage: "arrow.clockwise")
             } header: {
                 Text("Good to know")
@@ -218,7 +218,7 @@ struct ApplePayGuideView: View {
                 Label("No bank login, no server. Payment details go straight from Wallet to Pebble on this iPhone.", systemImage: "lock.shield")
                     .font(.subheadline)
             } footer: {
-                Text("To stop, turn the shortcut's switch off or delete it in the Shortcuts app.")
+                Text("To stop, turn off the Pebble automation's switch in Shortcuts › Automation, or delete it.")
             }
         }
         .themedListBackground()
