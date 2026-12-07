@@ -198,7 +198,7 @@ struct HelpArticle: Identifiable, Hashable {
         // Apple Pay
         .init(id: "apple-pay-setup", topic: .applePay,
               question: "How do I make Pebble add Apple Pay purchases automatically?",
-              answer: "Open your avatar › Auto-add Apple Pay, tap Add to Shortcuts, then Add Shortcut. Open the new Pebble: Apple Pay shortcut in Shortcuts and turn on its switch if it's off. The first time you pay, Shortcuts asks if the shortcut can use Pebble: tap Always Allow. From then on, each time you tap your iPhone or Apple Watch to pay in a shop, Pebble adds the purchase with the amount, shop and a category.",
+              answer: "Open your avatar › Auto-add Apple Pay, tap Add to Shortcuts, then Add Shortcut. Then open Shortcuts, tap Automation and turn on the switch next to When I tap a Wallet pass or payment card. The first time you pay, Shortcuts asks if the shortcut can use Pebble: tap Always Allow. From then on, each time you tap your iPhone or Apple Watch to pay in a shop, Pebble adds the purchase with the amount, shop and a category.",
               keywords: ["auto add", "auto log", "automatic", "shortcut", "shortcuts", "wallet", "tap to pay", "setup"]),
         .init(id: "apple-pay-in-app", topic: .applePay,
               question: "Why wasn't my Apple Pay payment in an app or website added?",
@@ -206,7 +206,7 @@ struct HelpArticle: Identifiable, Hashable {
               keywords: ["in app", "online", "website", "taxi", "tada", "grab", "gojek", "uber", "delivery", "missing", "not added", "not logged", "didnt log"]),
         .init(id: "apple-pay-missed", topic: .applePay,
               question: "I tapped to pay in a shop but nothing was added. Why?",
-              answer: "Check that: the Pebble: Apple Pay shortcut's switch is on in Shortcuts; Auto-add purchases is on in Pebble; the card isn't turned off under Your cards; Wallet can send notifications (Settings › Notifications › Wallet) and use mobile data. Some banks send the payment to Wallet late, which can make the automation miss it. In that case add it with the + button.",
+              answer: "Check that: the Pebble automation's switch is on in Shortcuts › Automation; Auto-add purchases is on in Pebble; the card isn't turned off under Your cards; Wallet can send notifications (Settings › Notifications › Wallet) and use mobile data. Some banks send the payment to Wallet late, which can make the automation miss it. In that case add it with the + button.",
               keywords: ["not working", "missing", "not added", "nothing happened", "tap", "shop", "store"]),
         .init(id: "apple-pay-two-alerts", topic: .applePay,
               question: "Why do I get a Shortcuts notification as well as Pebble's?",
