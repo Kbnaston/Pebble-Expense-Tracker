@@ -169,8 +169,28 @@ final class AutoLogTests: XCTestCase {
     func testUnreadableAmountThrows() throws {
         let container = try Persistence.inMemory()
         let settings = AppSettings(defaults: UserDefaults(suiteName: "AutoLogTests-\(UUID())")!)
-        XCTAssertThrowsError(try ApplePayLogger.record(amount: "free", merchant: "Shop", card: nil,
+        XCTAssertThrowsError(try ApplePayLogger.record(amount: "250000000", merchant: "Shop", card: nil,
                                                        context: container.mainContext, settings: settings))
+    }
+
+    func testPassTapWithNoAmountIsIgnoredQuietly() throws {
+        let container = try Persistence.inMemory()
+        let context = container.mainContext
+        let settings = AppSettings(defaults: UserDefaults(suiteName: "AutoLogTests-\(UUID())")!)
+        for amount in [nil, "", "   ", "-", "0", "$0.00"] {
+            let outcome = try ApplePayLogger.record(amount: amount, merchant: nil, card: "Anytime Fitness",
+                                                    context: context, settings: settings)
+            guard case .noPayment = outcome else { return XCTFail("\(amount ?? "nil") should be ignored, got \(outcome)") }
+            XCTAssertFalse(outcome.needsTelling, "a pass tap must not send a notification")
+            XCTAssertFalse(outcome.isAdded)
+        }
+        XCTAssertTrue(try context.fetch(FetchDescriptor<LedgerEntry>()).isEmpty, "nothing is saved")
+        XCTAssertTrue(settings.walletCards.isEmpty, "the pass isn't added to Your cards")
+
+        // Even with auto-add paused, a pass tap stays quiet.
+        settings.applePayEnabled = false
+        let paused = try ApplePayLogger.record(amount: "", merchant: nil, card: "Anytime Fitness", context: context, settings: settings)
+        XCTAssertFalse(paused.needsTelling)
     }
 
     func testExplainsWhyAPurchaseWasNotAdded() throws {

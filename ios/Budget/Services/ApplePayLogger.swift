@@ -14,12 +14,14 @@ enum ApplePayLogger {
         case skipped(card: String)
         /// Auto-add is switched off in Pebble.
         case paused
+        /// A Wallet tap with no payment, like a gym, transit or loyalty pass. Ignored quietly.
+        case noPayment
 
         var isAdded: Bool { if case .added = self { true } else { false } }
         /// Worth a notification: the user paid but Pebble didn't add it, and wouldn't otherwise know.
         var needsTelling: Bool {
             switch self {
-            case .added, .duplicate: false
+            case .added, .duplicate, .noPayment: false
             case .skipped, .paused: true
             }
         }
@@ -44,14 +46,19 @@ enum ApplePayLogger {
         case .duplicate: return "Skipped: it matched a purchase added a moment before, so it wasn't added twice."
         case .skipped(let card): return "Not added: \(card) is turned off under Your cards."
         case .paused: return "Not added: Auto-add purchases is turned off in Pebble."
+        case .noPayment: return "Ignored a Wallet tap with no payment, like a gym or transit pass."
         }
     }
 
-    static func record(amount amountText: String, merchant rawMerchant: String?, card: String?,
+    static func record(amount amountText: String?, merchant rawMerchant: String?, card: String?,
                        context: ModelContext, settings: AppSettings, now: Date = .now) throws -> Outcome {
-        guard let amount = AutoLog.parseAmount(amountText), amount < 100_000_000 else {
-            throw LogError.unreadableAmount(String(amountText.prefix(40)))
-        }
+        // Tapping a pass (gym, transit, loyalty) also runs the Wallet automation, but with no
+        // amount, or an amount of 0. That isn't a purchase, so stop here before anything is
+        // saved, the pass is added to Your cards, or a notification is sent.
+        let amountText = amountText ?? ""
+        guard amountText.contains(where: \.isNumber), let amount = AutoLog.parseAmount(amountText) else { return .noPayment }
+        guard amount > 0 else { return .noPayment }
+        guard amount < 100_000_000 else { throw LogError.unreadableAmount(String(amountText.prefix(40))) }
         guard settings.applePayEnabled else { return .paused }
         let walletCard = remember(card: card, settings: settings, now: now)
         if let walletCard, !walletCard.isTracked { return .skipped(card: walletCard.name) }
@@ -123,8 +130,9 @@ struct LogApplePayPurchaseIntent: AppIntent {
         categoryName: "Transactions")
     static let openAppWhenRun = false
 
+    /// Optional, so a pass tap with no amount doesn't make Shortcuts stop and ask for one.
     @Parameter(title: "Amount", description: "Use the automation's Amount.")
-    var amount: String
+    var amount: String?
 
     @Parameter(title: "Merchant", description: "Use the automation's Merchant.")
     var merchant: String?
@@ -140,7 +148,8 @@ struct LogApplePayPurchaseIntent: AppIntent {
     /// Returns no dialog on purpose: Shortcuts would show it as a second pop-up next to
     /// Pebble's own notification. Pebble's notification is the single confirmation.
     /// Every run is remembered for the setup screen, and anything not added says why in a
-    /// notification, so a purchase is never dropped without the user knowing.
+    /// notification, so a purchase is never dropped without the user knowing. Pass taps with
+    /// no payment are the one quiet case.
     @MainActor
     func perform() async throws -> some IntentResult {
         let context = Persistence.container.mainContext
@@ -160,6 +169,7 @@ struct LogApplePayPurchaseIntent: AppIntent {
         }
         let message = ApplePayLogger.message(for: outcome, settings: settings)
         settings.applePayLastRun = ApplePayRun(date: .now, added: outcome.isAdded, message: message)
+        // A pass tap (.noPayment) shows on the setup screen but sends no notification.
         if outcome.needsTelling { NotificationManager.shared.notifyApplePayNotAdded(reason: message) }
         return .result()
     }
