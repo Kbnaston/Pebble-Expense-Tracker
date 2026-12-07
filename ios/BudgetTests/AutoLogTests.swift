@@ -66,6 +66,22 @@ final class AutoLogTests: XCTestCase {
         XCTAssertNil(AutoLog.matchAccount(card: nil, accounts: accounts))
     }
 
+    func testMatchesCardToAccountBySharedBankName() {
+        let dbs = UUID(), uob = UUID()
+        let accounts = [
+            AutoLog.AccountInfo(id: dbs, name: "DBS account", institution: nil, mask: nil),
+            AutoLog.AccountInfo(id: uob, name: "UOB savings account", institution: nil, mask: nil),
+        ]
+        XCTAssertEqual(AutoLog.matchAccount(card: "UOB One Card", accounts: accounts), uob)
+        XCTAssertEqual(AutoLog.matchAccount(card: "DBS Visa Debit", accounts: accounts), dbs)
+        // Only everyday words in common: no guess.
+        XCTAssertNil(AutoLog.matchAccount(card: "Visa Savings Card", accounts: accounts))
+
+        // Two accounts at the same bank: too close to call, so nothing is picked.
+        let twoUOB = accounts + [AutoLog.AccountInfo(id: UUID(), name: "UOB One account", institution: nil, mask: nil)]
+        XCTAssertNil(AutoLog.matchAccount(card: "UOB Visa", accounts: twoUOB))
+    }
+
     // MARK: Duplicates
 
     func testSpotsTheSamePaymentTwice() {
