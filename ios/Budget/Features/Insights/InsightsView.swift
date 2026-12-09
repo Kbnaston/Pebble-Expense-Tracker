@@ -262,8 +262,9 @@ private struct TipCard: View {
 
 // MARK: - Home card
 
-/// Up to two tips right now, with a link to the full page.
+/// The top tips right now (two unless told otherwise), with a link to the full page.
 struct InsightsCard: View {
+    var limit = 2
     @Query(InsightsView.recentEntries) private var entries: [LedgerEntry]
     @Query private var bills: [Bill]
     @Query private var categories: [BudgetCategory]
@@ -272,9 +273,9 @@ struct InsightsCard: View {
     var body: some View {
         // Over-budget categories already have their own banner on Home.
         let tips = InsightsSnapshot.build(entries: entries, bills: bills, categories: categories, hidden: settings.hiddenTips)
-            .ideas.filter { $0.kind != .overBudget }.prefix(2)
+            .ideas.filter { $0.kind != .overBudget }.prefix(limit)
         VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(title: "Ways to save") {
+            SectionHeader(title: limit == 1 ? "Insight" : "Ways to save") {
                 NavigationLink("See all") { InsightsView() }
             }
             NavigationLink { InsightsView() } label: {
