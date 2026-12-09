@@ -18,6 +18,21 @@ enum BillAutopay {
         return (due, date)
     }
 
+    /// The first date to charge a bill being set up: a date that has already passed is moved
+    /// on to its next repeat, so setting up a bill never charges for a payment already made.
+    /// A bill due today is still charged today.
+    static func firstCharge(from date: Date, frequency: BillFrequency, now: Date = .now,
+                            calendar: Calendar = .current) -> Date {
+        let today = calendar.startOfDay(for: now)
+        var next = date
+        var steps = 0
+        while calendar.startOfDay(for: next) < today && steps < 2000 {
+            next = BillSchedule.advance(next, by: frequency, calendar: calendar)
+            steps += 1
+        }
+        return next
+    }
+
     /// Pays every autopay bill that's due. Returns the new expense entries.
     @MainActor
     @discardableResult

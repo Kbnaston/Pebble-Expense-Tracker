@@ -36,6 +36,12 @@ struct BillEditorView: View {
     }
 
     private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// For autopay, a due date that has passed moves on to its next repeat, so saving
+    /// doesn't take money for a payment that already happened.
+    private var savedDueDate: Date {
+        isAutoPay ? BillAutopay.firstCharge(from: dueDate, frequency: frequency) : dueDate
+    }
     private var canSave: Bool { !trimmedName.isEmpty && trimmedName.count <= 80 && amount > 0 }
 
     var body: some View {
@@ -72,6 +78,9 @@ struct BillEditorView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         if isAutoPay, let account = accounts.first(where: { $0.id == payFromID }) {
                             Text("On each due date Pebble adds this bill as an expense and takes it off \(account.name)'s balance.")
+                            if BillSchedule.daysUntil(dueDate) < 0 {
+                                Text("That date has passed, so the first payment is taken on \(savedDueDate.formatted(date: .abbreviated, time: .omitted)).")
+                            }
                         }
                         if !settings.billRemindersEnabled {
                             Text("Bill reminders are turned off in Settings › Notifications.")
@@ -126,12 +135,12 @@ struct BillEditorView: View {
         if let bill {
             target = bill
         } else {
-            target = Bill(name: trimmedName, amount: amount, nextDueDate: dueDate, frequency: frequency)
+            target = Bill(name: trimmedName, amount: amount, nextDueDate: savedDueDate, frequency: frequency)
             context.insert(target)
         }
         target.name = trimmedName
         target.amount = amount
-        target.nextDueDate = dueDate
+        target.nextDueDate = savedDueDate
         target.frequency = frequency
         target.category = categories.first { $0.id == categoryID }
         target.isSubscription = isSubscription
