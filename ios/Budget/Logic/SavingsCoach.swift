@@ -132,7 +132,10 @@ enum SavingsCoach {
 
     struct Milestone: Equatable, Identifiable {
         var date: Date
+        /// Where the total should be by the end of this month.
         var amount: Decimal
+        /// What to save in this month.
+        var saving: Decimal = 0
         var id: Date { date }
     }
 
@@ -159,7 +162,7 @@ enum SavingsCoach {
         let perPayday = SavingsPlanner.roundUp(basis.monthly * 12 / answers.frequency.perYear)
         return Plan(basis: basis, perPayday: perPayday,
                     steps: steps(answers, basis: basis, perPayday: perPayday, money: money, calendar: calendar),
-                    milestones: milestones(answers, monthly: basis.monthly, months: basis.months, now: start, calendar: calendar))
+                    milestones: milestones(answers, schedule: basis.schedule))
     }
 
     /// A practical tip for spending less in a category, by its built-in key.
@@ -238,14 +241,15 @@ enum SavingsCoach {
         return steps
     }
 
-    /// Where the total should be at the end of each month, up to the target. The first is the
-    /// month the plan starts in (this month, when it starts now).
-    static func milestones(_ a: Answers, monthly: Decimal, months: Int, now: Date, calendar: Calendar = .current) -> [Milestone] {
-        guard months > 0, let first = calendar.dateInterval(of: .month, for: now)?.start else { return [] }
-        let all = (1...months).compactMap { i -> Milestone? in
-            guard let date = calendar.date(byAdding: .month, value: i - 1, to: first) else { return nil }
-            return Milestone(date: date, amount: min(a.alreadySaved + monthly * Decimal(i), a.target))
+    /// Where the total should be at the end of each month, up to the target, with what to save
+    /// that month. The first is the month the plan starts in (this month, when it starts now).
+    static func milestones(_ a: Answers, schedule: [GoalMath.MonthShare]) -> [Milestone] {
+        var total = a.alreadySaved
+        let all = schedule.map { share -> Milestone in
+            total += share.amount
+            return Milestone(date: share.month, amount: min(total, a.target), saving: share.amount)
         }
+        guard !all.isEmpty else { return [] }
         guard all.count > 6 else { return all }
         // Long plans: a handful of evenly spaced checkpoints, always ending at the target.
         let stride = Double(all.count) / 5
@@ -349,8 +353,11 @@ extension SavingsCoach {
     ///   - everyday: usual monthly spending per everyday category.
     ///   - targets: lower limits from this plan's cuts, which replace the usual amount.
     ///   - essentials: categories like groceries and transport, trimmed only after the extras.
+    ///   - keepSpare: keep `spareShare` of what's left as a cushion and share all the rest between
+    ///     the categories, so nothing sits unplanned. When off, categories keep their usual amounts.
     static func wholeBudget(income: Decimal, fixed: Decimal, goals: [GoalNeed], everyday: [UUID: Decimal],
-                            targets: [UUID: Decimal] = [:], essentials: Set<UUID> = [], daysInMonth: Int = 30) -> WholeBudget {
+                            targets: [UUID: Decimal] = [:], essentials: Set<UUID> = [], keepSpare: Bool = false,
+                            daysInMonth: Int = 30) -> WholeBudget {
         var budget = WholeBudget(income: income, fixed: fixed, goals: goals, lines: [], daysInMonth: daysInMonth)
         let wanted = everyday.filter { $0.value > 0 }.reduce(into: [UUID: Decimal]()) { result, item in
             result[item.key] = min(targets[item.key] ?? item.value, item.value)
@@ -358,8 +365,10 @@ extension SavingsCoach {
         let essentialTotal = wanted.filter { essentials.contains($0.key) }.values.reduce(0, +)
         let extrasTotal = wanted.filter { !essentials.contains($0.key) }.values.reduce(0, +)
         budget.essentialsUsual = essentialTotal
-        let room = budget.spendable
-        guard room > 0, essentialTotal + extrasTotal > 0 else { return budget }
+        let spendable = budget.spendable
+        guard spendable > 0, essentialTotal + extrasTotal > 0 else { return budget }
+        // A cushion for the unexpected: on $500 left, about $75 stays spare and $425 is budgeted.
+        let room = keepSpare ? spendable - (spendable * spareShare).rounded5Down : spendable
 
         // Extras shrink first; essentials only once the extras are gone.
         let extrasScale: Decimal, essentialScale: Decimal
@@ -370,14 +379,23 @@ extension SavingsCoach {
         } else {
             (essentialScale, extrasScale) = (room / essentialTotal, 0)
         }
+        // Money left over after every usual amount is shared out too, in the same proportions, except
+        // to categories this plan is cutting back: they keep their lower limit.
+        let growable = wanted.filter { targets[$0.key] == nil }.values.reduce(0, +)
+        let leftover = room - essentialTotal - extrasTotal
+        let growth: Decimal = keepSpare && leftover > 0 && growable > 0 ? 1 + leftover / growable : 1
         budget.lines = wanted.compactMap { id, amount in
+            let scale = (essentials.contains(id) ? essentialScale : extrasScale) * (targets[id] == nil ? growth : 1)
             // To the cent first, so 99.999… (from dividing) doesn't round down to 95.
-            let cap = SavingsPlanner.cents(amount * (essentials.contains(id) ? essentialScale : extrasScale)).tidyDown
+            let cap = SavingsPlanner.cents(amount * scale).tidyDown
             return cap >= 1 ? BudgetLine(categoryID: id, cap: cap, usual: everyday[id] ?? amount) : nil
         }
         .sorted { $0.cap > $1.cap }
         return budget
     }
+
+    /// The share of everyday money kept spare each month as a cushion for surprises.
+    static let spareShare = Decimal(15) / 100
 
     /// Typical shares of everyday spending, used to split the money when there's no spending history yet.
     static let typicalShares: [String: Decimal] = [

@@ -99,9 +99,11 @@ struct SavingsCoachView: View {
         return !txns.contains { $0.date >= start && $0.date < current }
     }
 
-    /// True when Pebble had no spending to go on and used typical proportions instead.
+    /// True when Pebble used typical proportions instead of the user's own spending: there's no
+    /// full month recorded yet, so a few days of entries (like one $8 lunch) would make silly limits.
     private var usesTypicalSplit: Bool {
-        usualByCategory.filter { id, _ in categories.contains { $0.id == id && !$0.isIncome && !Self.protectedKeys.contains($0.key ?? "") } }.isEmpty
+        usesThisMonthOnly
+            || usualByCategory.filter { id, _ in categories.contains { $0.id == id && !$0.isIncome && !Self.protectedKeys.contains($0.key ?? "") } }.isEmpty
     }
 
     private var usualByCategory: [UUID: Decimal] {
@@ -140,6 +142,7 @@ struct SavingsCoachView: View {
 
     /// Months the plan can start in, from next month up to the deadline.
     private var startMonths: [Date] { GoalMath.startMonths(deadline: deadline) }
+
     private var startsLater: Bool { !startNow && startMonths.contains(startMonth) }
     private func monthName(_ date: Date) -> String { date.formatted(.dateTime.month(.wide).year()) }
 
@@ -163,8 +166,9 @@ struct SavingsCoachView: View {
         let room = plan.basis.usualIncome - SavingsPlanner.roundUp(fixed) - needs.reduce(0) { $0 + $1.monthly }
         var everyday: [UUID: Decimal] = [:]
         let typicalWeight: (BudgetCategory) -> Decimal = { SavingsCoach.typicalShares[$0.key ?? ""] ?? 4 }
-        if spentOn.allSatisfy({ (usual[$0.id] ?? 0) == 0 }) {
-            // No spending recorded for them yet: share what's left using typical proportions.
+        if usesTypicalSplit || spentOn.allSatisfy({ (usual[$0.id] ?? 0) == 0 }) {
+            // No full month of spending yet: share what's left using what people typically spend on
+            // each category (food and groceries get the most), not the few entries so far.
             everyday = SavingsCoach.split(room, weights: Dictionary(uniqueKeysWithValues: spentOn.map { ($0.id, typicalWeight($0)) }))
         } else {
             let typicalTotal = spentOn.reduce(Decimal.zero) { $0 + typicalWeight($1) }
@@ -181,7 +185,7 @@ struct SavingsCoachView: View {
         let essentials = Set(roles.filter { $0.value == .essential }.keys)
         let days = Calendar.current.range(of: .day, in: .month, for: .now)?.count ?? 30
         return SavingsCoach.wholeBudget(income: plan.basis.usualIncome, fixed: SavingsPlanner.roundUp(fixed), goals: needs,
-                                        everyday: everyday, targets: targets, essentials: essentials, daysInMonth: days)
+                                        everyday: everyday, targets: targets, essentials: essentials, keepSpare: true, daysInMonth: days)
     }
 
     /// What each of the user's other unfinished, dated goals needs per month.
@@ -339,8 +343,6 @@ struct SavingsCoachView: View {
         } footer: {
             if startsLater {
                 Text("Pebble reminds you 2 days before \(startMonth.formatted(.dateTime.day().month(.wide))). Nothing changes until then.")
-            } else {
-                Text("Starting now counts this month too, so the amount is spread over \(plan.months) months.")
             }
         }
         .onChange(of: deadline) {
@@ -453,6 +455,10 @@ struct SavingsCoachView: View {
                 Text(startsLater ? "Starting in \(monthName(startMonth)), for \(plan.months) \(plan.months == 1 ? "month" : "months")"
                                  : "Starting this month, for \(plan.months) \(plan.months == 1 ? "month" : "months")")
                     .font(.subheadline).foregroundStyle(.secondary)
+                if let first = plan.basis.schedule.first, !startsLater, plan.basis.schedule.count > 1, first.amount < plan.monthly {
+                    Text("Only \(settings.format(first.amount)) this month, for the \(first.days) days left in it.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
                 status(plan.basis)
             }
             .padding(.vertical, 4)
@@ -482,8 +488,14 @@ struct SavingsCoachView: View {
         if !plan.milestones.isEmpty {
             Section("Milestones") {
                 ForEach(plan.milestones) { milestone in
-                    LabeledContent(milestone.date.formatted(.dateTime.month(.wide).year()),
-                                   value: settings.format(milestone.amount))
+                    LabeledContent {
+                        Text(settings.format(milestone.amount)).monospacedDigit()
+                    } label: {
+                        Text(milestone.date.formatted(.dateTime.month(.wide).year()))
+                        if milestone.saving > 0 {
+                            Text("Save \(settings.format(milestone.saving)) this month")
+                        }
+                    }
                 }
             }
         }
@@ -583,7 +595,12 @@ struct SavingsCoachView: View {
                             }
                         }
                         if budget.spare > 0 {
-                            LabeledContent("Spare each month", value: settings.format(budget.spare))
+                            LabeledContent {
+                                Text(settings.format(budget.spare)).monospacedDigit()
+                            } label: {
+                                Text("Spare each month")
+                                Text("A cushion for surprises, so one extra cost doesn't break your budget")
+                            }
                         }
                     } header: {
                         Text("What you can spend each month")

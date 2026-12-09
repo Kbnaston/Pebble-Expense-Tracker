@@ -31,9 +31,9 @@ final class SavingsPlannerTests: XCTestCase {
     }
 
     func testPlanThatFitsNeedsNoCuts() {
-        // $3,000 in, $2,000 out → $1,000 free. $3,000 over 6 months = $500 a month.
+        // $3,000 in, $2,000 out → $1,000 free. $3,000 over 182 days: a 31-day month needs $511.
         let p = plan(target: 3000, months: 6, history: [month(9, dining: 300, shopping: 200), month(10, dining: 300, shopping: 200)])
-        XCTAssertEqual(p.monthly, 500)
+        XCTAssertEqual(p.monthly, 511)
         XCTAssertEqual(p.free, 1000)
         XCTAssertTrue(p.fits)
         XCTAssertTrue(p.cuts.isEmpty)
@@ -42,8 +42,8 @@ final class SavingsPlannerTests: XCTestCase {
     func testCutsFlexibleCategoriesInProportionWhenShort() {
         // $3,000 in, $2,700 out → $300 free. $2,400 over 6 months = $400 → $100 short.
         let p = plan(target: 2400, months: 6, history: [month(10, dining: 600, shopping: 600)])
-        XCTAssertEqual(p.monthly, 400)
-        XCTAssertEqual(p.cuts.map(\.cut), [50, 50])
+        XCTAssertEqual(p.monthly, 409)
+        XCTAssertEqual(p.cuts.map(\.cut), [55, 55])
         XCTAssertEqual(Set(p.cuts.map(\.categoryID)), [dining, shopping]) // rent is never cut
         XCTAssertTrue(p.fits)
         XCTAssertNil(p.suggestedDate)
@@ -54,7 +54,7 @@ final class SavingsPlannerTests: XCTestCase {
         let p = plan(target: 6000, months: 3, history: [month(10, dining: 300, shopping: 200)])
         XCTAssertEqual(p.cuts.first { $0.categoryID == dining }?.cut, 90)
         XCTAssertEqual(p.cuts.first { $0.categoryID == shopping }?.cut, 60)
-        XCTAssertEqual(p.shortBy, 850)
+        XCTAssertEqual(p.shortBy, 917)
         XCTAssertFalse(p.fits)
         // $1,150 a month is possible → 6 months.
         XCTAssertEqual(p.suggestedDate, cal.date(byAdding: .month, value: 6, to: day(12, 1)))
@@ -62,19 +62,21 @@ final class SavingsPlannerTests: XCTestCase {
 
     func testWithoutHistoryThereIsNoAdviceYet() {
         let p = plan(target: 1200, months: 12, history: [[], []])
-        XCTAssertEqual(p.monthly, 100)
-        XCTAssertEqual(p.weekly, 24) // 100 × 12 ÷ 52 = 23.08, rounded up
+        XCTAssertEqual(p.monthly, 102)
+        XCTAssertEqual(p.weekly, 24) // 102 × 12 ÷ 52 = 23.5, rounded up
         XCTAssertFalse(p.hasHistory)
         XCTAssertTrue(p.cuts.isEmpty)
     }
 
     func testDatePickedWithoutTimeStillCountsFullMonths() {
-        // Now is 3:47 pm on 30 Nov; the picker gives midnight on 30 May → still 6 months.
+        // Now is 3:47 pm on 30 Nov; the picker gives midnight on 30 May. 30 Nov itself counts as a
+        // day, so November is a short first month, then December to May.
         let now = cal.date(from: DateComponents(year: 2026, month: 11, day: 30, hour: 15, minute: 47))!
         let deadline = cal.date(from: DateComponents(year: 2027, month: 5, day: 30))!
         let p = SavingsPlanner.make(target: 1200, deadline: deadline, history: [], flexibleCategories: [], now: now, calendar: cal)
-        XCTAssertEqual(p.months, 6)
-        XCTAssertEqual(p.monthly, 200)
+        XCTAssertEqual(p.months, 7)
+        XCTAssertEqual(p.schedule.reduce(0) { $0 + $1.days }, 181)
+        XCTAssertEqual(p.schedule.reduce(Decimal.zero) { $0 + $1.amount }, 1200)
     }
 
     func testBudgetForACutRoundsDownToFive() {

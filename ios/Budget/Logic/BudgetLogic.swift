@@ -60,12 +60,55 @@ enum GoalMath {
         return min(max((saved / target).doubleValue, 0), 1)
     }
 
-    /// Amount to save each month from now to hit the target by the deadline.
+    /// The most to save in any one month to hit the target by the deadline, splitting the
+    /// amount by day (see `schedule`). A short first month needs less, so this is what a full month takes.
     static func monthlyNeeded(target: Decimal, saved: Decimal, deadline: Date?, now: Date = .now, calendar: Calendar = .current) -> Decimal? {
         guard let deadline else { return nil }
         let remaining = target - saved
         guard remaining > 0 else { return 0 }
-        return remaining / Decimal(monthsUntil(deadline, now: now, calendar: calendar))
+        return schedule(remaining, from: now, to: deadline, calendar: calendar).map(\.amount).max() ?? remaining
+    }
+
+    /// One month of a savings schedule: how many of its days count and what to put aside in it.
+    struct MonthShare: Equatable {
+        var month: Date
+        var days: Int
+        var amount: Decimal
+    }
+
+    /// Splits `amount` evenly by day from `start` up to the deadline (the day the money is needed,
+    /// so it isn't counted), then adds the days up month by month. Starting on 9 Dec with $1,500 for
+    /// 1 Mar is 82 days (23 + 31 + 28): December needs 23 days' worth, January 31 and February the
+    /// rest. Each month is rounded up to whole dollars and the last month takes what's left, so the
+    /// months always add up to `amount`.
+    static func schedule(_ amount: Decimal, from start: Date, to deadline: Date, calendar: Calendar = .current) -> [MonthShare] {
+        let first = calendar.startOfDay(for: start)
+        let dayBefore = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: deadline)) ?? first
+        let last = max(dayBefore, first)
+        var months: [(month: Date, days: Int)] = []
+        var day = first
+        while day <= last, months.count < 1200 {
+            guard let interval = calendar.dateInterval(of: .month, for: day) else { break }
+            let end = min(interval.end, calendar.date(byAdding: .day, value: 1, to: last) ?? interval.end)
+            let days = max(calendar.dateComponents([.day], from: day, to: end).day ?? 0, 1)
+            months.append((interval.start, days))
+            day = interval.end
+        }
+        guard amount > 0, !months.isEmpty else { return months.map { MonthShare(month: $0.month, days: $0.days, amount: 0) } }
+        let totalDays = Decimal(months.reduce(0) { $0 + $1.days })
+        var shares: [MonthShare] = []
+        var given = Decimal.zero
+        for (index, item) in months.enumerated() {
+            let share: Decimal
+            if index == months.count - 1 {
+                share = max(amount - given, 0)
+            } else {
+                share = min(SavingsPlanner.roundUp(amount * Decimal(item.days) / totalDays), amount - given)
+            }
+            given += share
+            shares.append(MonthShare(month: item.month, days: item.days, amount: share))
+        }
+        return shares
     }
 
     /// Months left to save in, counting the current month (at least 1). A part month counts as a
