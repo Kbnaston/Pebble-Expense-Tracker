@@ -19,6 +19,17 @@ final class BillAutopayTests: XCTestCase {
         XCTAssertEqual(next, day(12, 20))
     }
 
+    func testSettingUpABillAfterItsDateWaitsForTheNextOne() {
+        // Set up on 9 Dec for a bill due on the 1st: first charge is 1 Jan, not today.
+        XCTAssertEqual(BillAutopay.firstCharge(from: day(12, 1), frequency: .monthly, now: day(12, 9), calendar: calendar),
+                       calendar.date(byAdding: .month, value: 1, to: day(12, 1)))
+        // Due today or later: left as it is.
+        XCTAssertEqual(BillAutopay.firstCharge(from: day(12, 9), frequency: .monthly, now: day(12, 9), calendar: calendar), day(12, 9))
+        XCTAssertEqual(BillAutopay.firstCharge(from: day(12, 20), frequency: .monthly, now: day(12, 9), calendar: calendar), day(12, 20))
+        // Weekly bill a few weeks back: moves to the next week on or after today.
+        XCTAssertEqual(BillAutopay.firstCharge(from: day(11, 18), frequency: .weekly, now: day(12, 9), calendar: calendar), day(12, 9))
+    }
+
     func testPaysFromTheLinkedAccountAndMovesTheDateOn() throws {
         let container = try Persistence.inMemory()
         let context = container.mainContext
