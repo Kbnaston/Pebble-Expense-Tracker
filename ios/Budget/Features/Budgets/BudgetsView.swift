@@ -265,7 +265,7 @@ private struct BudgetsContent: View {
                 NavigationLink {
                     CategoryDetailView(category: category, interval: interval)
                 } label: {
-                    BudgetRow(category: category, spent: spentByCategory[category.id] ?? 0)
+                    BudgetRow(category: category, spent: spentByCategory[category.id] ?? 0, interval: interval)
                 }
                 .buttonStyle(.plain)
                 .contextMenu {
@@ -282,6 +282,15 @@ struct BudgetRow: View {
     @Environment(AppSettings.self) private var settings
     let category: BudgetCategory
     let spent: Decimal
+    /// The month shown. In the current month the bar marks where spending should be by today.
+    var interval: DateInterval? = nil
+
+    /// How far through the month we are, for this month only. Fixed costs like rent get no marker:
+    /// they're paid in one go, so being "ahead" means nothing.
+    private var pace: Double? {
+        guard let interval, interval.contains(.now), !AlertRules.skipsBudgetAlerts(categoryKey: category.key) else { return nil }
+        return MonthRange.elapsedFraction(of: interval)
+    }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -304,7 +313,7 @@ struct BudgetRow: View {
                     // The bar wears the category's own colour; hitting the budget turns it amber, going over red.
                     // Getting close is shown by the amber "left" text below.
                     let left = limit - spent
-                    ProgressBar(value: progress, tint: left < 0 ? Theme.negative : left == 0 ? Theme.warning : Color(hex: category.colorHex))
+                    PebbleProgress(value: progress, tint: left < 0 ? Theme.negative : left == 0 ? Theme.warning : Color(hex: category.colorHex), pace: pace)
                     Text(left > 0 ? "\(settings.format(left)) left" : left == 0 ? "Budget hit" : "\(settings.format(-left)) over budget")
                         .font(left == 0 ? .caption.weight(.semibold) : .caption)
                         .foregroundStyle(left < 0 ? Theme.negative
@@ -343,7 +352,7 @@ struct CategoryDetailView: View {
                 MonthPicker(month: $month)
                     .frame(maxWidth: .infinity)
                     .listRowBackground(Color.clear)
-                BudgetRow(category: category, spent: category.spent(in: interval))
+                BudgetRow(category: category, spent: category.spent(in: interval), interval: interval)
             }
             Section(interval.start.formatted(.dateTime.month(.wide).year())) {
                 if entries.isEmpty {

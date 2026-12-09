@@ -199,8 +199,8 @@ private struct DashboardContent: View {
             }
             HStack(spacing: 8) {
                 miniTile("In accounts", inAccounts) { selectedTab = .accounts }
-                NavigationLink { TransactionsView(month: month) } label: { miniTileLabel("Spent", spent) }
-                NavigationLink { TransactionsView(month: month) } label: { miniTileLabel("Income", income, color: Theme.positive) }
+                NavigationLink { TransactionsView(month: month) } label: { miniTileLabel("Spent", spent, dot: Theme.warning) }
+                NavigationLink { TransactionsView(month: month) } label: { miniTileLabel("Income", income, color: Theme.positive, dot: Theme.positive) }
             }
             .buttonStyle(.plain)
         }
@@ -222,9 +222,13 @@ private struct DashboardContent: View {
         Button(action: action) { miniTileLabel(title, amount) }
     }
 
-    private func miniTileLabel(_ title: String, _ amount: Decimal, color: Color = .primary) -> some View {
+    /// A small stat tile. The coloured dot is the same colour code used everywhere: gold accounts, orange spending, green income.
+    private func miniTileLabel(_ title: String, _ amount: Decimal, color: Color = .primary, dot: Color? = nil) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 5) {
+                Circle().fill(dot ?? Theme.accent).frame(width: 7, height: 7).accessibilityHidden(true)
+                Text(title).font(.caption).foregroundStyle(.secondary)
+            }
             MoneyText(amount: amount).font(.subheadline.weight(.semibold)).foregroundStyle(color)
                 .minimumScaleFactor(0.7).lineLimit(1)
         }
@@ -269,53 +273,6 @@ private struct DashboardContent: View {
             if a.kind.isSpendable != b.kind.isSpendable { return a.kind.isSpendable }
             return a.name.localizedStandardCompare(b.name) == .orderedAscending
         }
-    }
-
-    private var hero: some View {
-        BalanceCarousel(accounts: accounts, selectedTab: $selectedTab)
-            .padding(.top, 8)
-    }
-
-    /// This month's budget: left to spend and a progress bar.
-    private var budgetCard: some View {
-        Button {
-            planSection = .budgets
-            selectedTab = .plan
-        } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                if budgeted > 0 {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(left >= 0 ? "Left to spend" : "Over budget")
-                            .font(.subheadline)
-                            .foregroundStyle(left >= 0 ? Color.secondary : Theme.negative)
-                        Spacer()
-                        MoneyText(amount: abs(left))
-                            .font(.headline)
-                            .foregroundStyle(left >= 0 ? Color.primary : Theme.negative)
-                    }
-                    let progress = (spent / budgeted).doubleValue
-                    ProgressBar(value: progress, tint: Theme.budgetColor(progress: progress, warningAt: settings.budgetWarningThreshold))
-                    Text(heroCaption).font(.caption).foregroundStyle(.secondary)
-                } else {
-                    Label("Set monthly budgets", systemImage: "plus")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Theme.accent)
-                }
-            }
-            .card(padding: 14)
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-    }
-
-    private var heroCaption: String {
-        let base = "\(settings.format(spent)) of \(settings.format(budgeted))"
-        guard isCurrentMonth, left > 0 else { return base }
-        if daysLeft == 1 { return "\(base) · last day of the month" }
-        let available = everydayLeft ?? left
-        guard available > 0 else { return base }
-        let perDay = available / Decimal(daysLeft)
-        return "\(base) · \(settings.format(perDay))/day for \(daysLeft) days"
     }
 
     /// Spent the whole budget exactly: "budget hit" in amber. Only going past it is red.
@@ -386,186 +343,5 @@ private struct DashboardContent: View {
                 .card(padding: 12)
             }
         }
-    }
-}
-
-private struct StatTile: View {
-    let title: String
-    let amount: Decimal
-    var kind: EntryKind? = nil
-
-    private var isIncome: Bool { kind == .income }
-    private var tint: Color { isIncome ? Theme.positive : Theme.accent }
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: isIncome ? "arrow.down.left" : "arrow.up.right")
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(tint)
-                .frame(width: 34, height: 34)
-                .background(tint.opacity(0.14), in: Circle())
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.caption).foregroundStyle(.secondary)
-                MoneyText(amount: amount)
-                    .font(.headline)
-                    .foregroundStyle(isIncome ? Theme.positive : .primary)
-                    .minimumScaleFactor(0.7)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 0)
-        }
-        .card(padding: 14)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// Swipe through balances: the total first, then the main account, then every other account.
-private struct BalanceCarousel: View {
-    let accounts: [Account]
-    @Binding var selectedTab: AppTab
-    @Environment(AppSettings.self) private var settings
-    @State private var page: String? = "total"
-
-    private var spendable: [Account] { accounts.filter(\.kind.isSpendable) }
-    private var total: Decimal { spendable.reduce(0) { $0 + $1.balance } }
-    private var owedOnCards: Decimal { accounts.filter { $0.kind == .credit }.reduce(0) { $0 + $1.balance } }
-
-    /// Main account first, then spendable accounts, then cards, loans and investments.
-    private var ordered: [Account] {
-        accounts.sorted { a, b in
-            let mainA = a.id == settings.mainAccountID, mainB = b.id == settings.mainAccountID
-            if mainA != mainB { return mainA }
-            if a.kind.isSpendable != b.kind.isSpendable { return a.kind.isSpendable }
-            return a.name.localizedStandardCompare(b.name) == .orderedAscending
-        }
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if accounts.isEmpty {
-                emptyCard
-            } else {
-                ScrollView(.horizontal) {
-                    LazyHStack(spacing: 0) {
-                        totalCard
-                            .containerRelativeFrame(.horizontal)
-                            .id("total")
-                        ForEach(ordered) { account in
-                            NavigationLink { TransactionsView(account: account) } label: { accountCard(account) }
-                                .buttonStyle(.plain)
-                                .containerRelativeFrame(.horizontal)
-                                .id(account.id.uuidString)
-                        }
-                    }
-                    .scrollTargetLayout()
-                }
-                .scrollTargetBehavior(.paging)
-                .scrollIndicators(.hidden)
-                .scrollPosition(id: $page)
-                .frame(height: 132)
-                pageDots
-            }
-        }
-        .heroPanel(pageColor, strength: 1.7)
-        .animation(.easeInOut(duration: 0.3), value: page)
-    }
-
-    /// The panel takes the colour of the account on show; the total uses the theme colour.
-    private var pageColor: Color {
-        ordered.first { $0.id.uuidString == page }?.color ?? Theme.accent
-    }
-
-    private var totalCard: some View {
-        Button { selectedTab = .accounts } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("In your accounts").font(.subheadline).foregroundStyle(.secondary)
-                MoneyText(amount: total)
-                    .font(.system(size: 48, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.primary)
-                    .minimumScaleFactor(0.6)
-                    .lineLimit(1)
-                HStack(spacing: 4) {
-                    Text("\(spendable.count) account\(spendable.count == 1 ? "" : "s")")
-                    if owedOnCards > 0 { Text("· \(settings.format(owedOnCards)) owed on cards") }
-                    Spacer()
-                    if accounts.count > 0 {
-                        Text("Swipe")
-                        Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
-                    }
-                }
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Total in your accounts, \(settings.format(total))")
-        .accessibilityHint("Swipe left to see each account")
-    }
-
-    private func accountCard(_ account: Account) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                AccountBadge(account: account, size: 24)
-                Text(account.displayName).lineLimit(1)
-                if account.id == settings.mainAccountID { MainBadge() }
-            }
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-            MoneyText(amount: account.balance)
-                .font(.system(size: 48, weight: .semibold, design: .rounded))
-                .foregroundStyle(.primary)
-                .minimumScaleFactor(0.6)
-                .lineLimit(1)
-            HStack(spacing: 4) {
-                Text(account.kind.isLiability ? "Owed" : [account.institution, account.kind.label].compactMap { $0 }.joined(separator: " · "))
-                Spacer()
-                Group {
-                    Text("Details").fontWeight(.semibold)
-                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
-                }
-                .foregroundStyle(account.color)
-            }
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-    }
-
-    private var pageDots: some View {
-        HStack(spacing: 6) {
-            dot(selected: page == "total" || page == nil)
-            ForEach(ordered) { account in dot(selected: page == account.id.uuidString) }
-        }
-        .frame(maxWidth: .infinity)
-        .animation(.snappy, value: page)
-        .accessibilityHidden(true)
-    }
-
-    private func dot(selected: Bool) -> some View {
-        Capsule()
-            .fill(selected ? pageColor : pageColor.opacity(0.3))
-            .frame(width: selected ? 16 : 6, height: 6)
-    }
-
-    private var emptyCard: some View {
-        Button { selectedTab = .accounts } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("In your accounts").font(.subheadline).foregroundStyle(.secondary)
-                Text("Add your bank account").font(.system(size: 30, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.primary)
-                Text("Add an account in the Accounts tab to see your balance here.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 }

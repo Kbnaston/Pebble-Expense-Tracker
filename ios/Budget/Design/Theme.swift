@@ -1,10 +1,10 @@
 import SwiftUI
 import UIKit
 
-/// Clean, minimal look: warm off-white canvas, white hairline cards, one accent colour.
+/// Cozy, minimal look: warm off-white canvas, soft white cards that float on a gentle shadow, one accent colour.
 /// Every color adapts to light and dark mode.
 enum Theme {
-    static let cardRadius: CGFloat = 16
+    static let cardRadius: CGFloat = 20
 
     /// The accent the user picked in Settings (Pebble gold by default). Reading it inside a view's body
     /// makes that view follow changes, because it reads the observable AppSettings.
@@ -37,7 +37,7 @@ enum Theme {
     /// A deep red so "over budget" never looks like normal progress.
     static let negative = Color(light: 0xA32D2D, dark: 0xF09595)
 
-    static let background = Color(light: 0xFAFAF8, dark: 0x0F0F0E)
+    static let background = Color(light: 0xFAF8F5, dark: 0x0F0F0E)
     static let card = Color(light: 0xFFFFFF, dark: 0x1B1B1A)
     static let hairline = Color(light: 0xE8E6DF, dark: 0x2C2C2A)
     static let subtleFill = Color(light: 0xF1EFE8, dark: 0x262624)
@@ -86,6 +86,7 @@ struct CardModifier: ViewModifier {
     var padding: CGFloat = 16
     /// Optional colour: a soft wash from the top and a coloured border.
     var tint: Color? = nil
+    @Environment(\.colorScheme) private var scheme
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
         content
@@ -101,8 +102,14 @@ struct CardModifier: ViewModifier {
                 }
             }
             .overlay {
-                shape.strokeBorder(tint.map { $0.opacity(0.5) } ?? Theme.hairline, lineWidth: tint == nil ? 0.5 : 1)
+                // In light mode plain cards float on a soft shadow instead of an outline; dark mode keeps the hairline.
+                if let tint {
+                    shape.strokeBorder(tint.opacity(0.5), lineWidth: 1)
+                } else if scheme == .dark {
+                    shape.strokeBorder(Theme.hairline, lineWidth: 0.5)
+                }
             }
+            .shadow(color: Color(red: 0.24, green: 0.16, blue: 0.04).opacity(scheme == .dark ? 0 : 0.06), radius: 12, y: 5)
     }
 }
 
