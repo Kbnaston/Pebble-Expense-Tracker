@@ -68,7 +68,10 @@ struct GoalCard: View {
 
     private var subtitle: String {
         if goal.isComplete { return "Goal reached" }
-        if let monthly = GoalMath.monthlyNeeded(target: goal.target, saved: goal.saved, deadline: goal.targetDate) {
+        if let monthly = goal.monthlyNeeded {
+            if let start = goal.startsLater {
+                return "\(settings.format(monthly))/month from \(start.formatted(.dateTime.month(.wide)))"
+            }
             return "\(settings.format(monthly))/month to reach by \(goal.targetDate!.formatted(.dateTime.month(.abbreviated).year()))"
         }
         return "\(settings.format(goal.target - goal.saved)) to go"
@@ -281,6 +284,7 @@ struct GoalDetailView: View {
         .confirmationDialog("Delete \(goal.name)?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete Goal", role: .destructive) {
                 if settings.homePlanGoalID == goal.id { settings.homePlanGoalID = nil }
+                NotificationManager.shared.cancelPlanStart(for: goal.id)
                 context.delete(goal)
                 try? context.save()
                 dismiss()

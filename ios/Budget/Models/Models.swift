@@ -271,6 +271,12 @@ final class SavingsGoal {
     }
     var progress: Double { GoalMath.progress(saved: saved, target: target) }
     var isComplete: Bool { saved >= target }
+    /// When saving starts, if the plan was set to start in a later month.
+    var startsLater: Date? { plan.map(\.start).flatMap { $0 > .now ? $0 : nil } }
+    /// What to save each month: counted from the plan's first month if it hasn't started yet.
+    var monthlyNeeded: Decimal? {
+        GoalMath.monthlyNeeded(target: target, saved: saved, deadline: targetDate, now: startsLater ?? .now)
+    }
 }
 
 @Model
