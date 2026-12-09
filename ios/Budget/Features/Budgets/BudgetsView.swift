@@ -135,7 +135,7 @@ private struct BudgetsContent: View {
     /// What each unfinished goal with a target date needs per month.
     private var goalNeeds: [(name: String, monthly: Decimal, color: Color)] {
         goals.filter { !$0.isComplete }.compactMap { goal in
-            guard let monthly = GoalMath.monthlyNeeded(target: goal.target, saved: goal.saved, deadline: goal.targetDate),
+            guard goal.startsLater == nil, let monthly = goal.monthlyNeeded,
                   monthly > 0 else { return nil }
             return (goal.name, SavingsPlanner.roundUp(monthly), Color(hex: goal.colorHex))
         }

@@ -65,6 +65,31 @@ final class NotificationManager {
         center.removeAllDeliveredNotifications()
     }
 
+    // MARK: Savings plans
+
+    private static func planIdentifier(_ id: UUID) -> String { "plan.start.\(id.uuidString)" }
+
+    /// A heads-up 2 days before a savings plan set to start later begins, at 9:00 AM.
+    func schedulePlanStart(for goal: SavingsGoal, monthly: Decimal) {
+        cancelPlanStart(for: goal.id)
+        guard let start = goal.startsLater,
+              let fireDate = BillSchedule.reminderDate(due: start, daysBefore: 2), fireDate > .now else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Your \(goal.name) plan starts in 2 days"
+        let day = start.formatted(.dateTime.day().month(.wide))
+        content.body = settings.hideAmounts ? "Saving starts on \(day)."
+            : "From \(day), put aside \(monthly.currency(settings.currencyCode)) a month."
+        content.sound = .default
+        content.threadIdentifier = "goals"
+        let components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: fireDate)
+        let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+        center.add(UNNotificationRequest(identifier: Self.planIdentifier(goal.id), content: content, trigger: trigger))
+    }
+
+    func cancelPlanStart(for id: UUID) {
+        center.removePendingNotificationRequests(withIdentifiers: [Self.planIdentifier(id)])
+    }
+
     // MARK: Budget & spending alerts
 
     func notifyBudget(category: BudgetCategory, spent: Decimal, limit: Decimal, level: AlertRules.Level, month: Date) {

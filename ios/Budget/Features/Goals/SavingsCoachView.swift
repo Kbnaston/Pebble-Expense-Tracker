@@ -24,6 +24,10 @@ struct SavingsCoachView: View {
     @State private var deadline = Calendar.current.date(byAdding: .month, value: 12, to: .now) ?? .now
     @State private var frequency = SavingsCoach.PayFrequency.monthly
     @State private var pace = SavingsCoach.Pace.steady
+    /// Start saving now (counting this month) or from a later month.
+    @State private var startNow = true
+    @State private var startMonth = Calendar.current.date(byAdding: .month, value: 1,
+        to: Calendar.current.dateInterval(of: .month, for: .now)?.start ?? .now) ?? .now
     /// How the user sees each everyday category: essential, can cut, or not spent on.
     @State private var roles: [UUID: SpendRole] = [:]
 
@@ -130,8 +134,14 @@ struct SavingsCoachView: View {
             savingsAccount: accounts.first { $0.kind == .savings }?.name,
             subscriptions: bills.filter(\.isSubscription).map { .init(name: $0.name, monthly: $0.monthlyCost) },
             otherGoalsMonthly: otherGoalNeeds.reduce(0) { $0 + $1.monthly },
-            monthlyIncome: income > 0 ? income : nil)
+            monthlyIncome: income > 0 ? income : nil,
+            startMonth: startsLater ? startMonth : nil)
     }
+
+    /// Months the plan can start in, from next month up to the deadline.
+    private var startMonths: [Date] { GoalMath.startMonths(deadline: deadline) }
+    private var startsLater: Bool { !startNow && startMonths.contains(startMonth) }
+    private func monthName(_ date: Date) -> String { date.formatted(.dateTime.month(.wide).year()) }
 
     private var plan: SavingsCoach.Plan {
         SavingsCoach.make(answers, history: history, money: { settings.format($0) })
@@ -177,7 +187,7 @@ struct SavingsCoachView: View {
     /// What each of the user's other unfinished, dated goals needs per month.
     private var otherGoalNeeds: [SavingsCoach.GoalNeed] {
         goals.sorted { $0.createdAt < $1.createdAt }.filter { !$0.isComplete && $0.createdAt < openedAt }.compactMap { goal in
-            guard let monthly = GoalMath.monthlyNeeded(target: goal.target, saved: goal.saved, deadline: goal.targetDate),
+            guard let monthly = goal.monthlyNeeded,
                   monthly > 0 else { return nil }
             return .init(name: goal.name, monthly: SavingsPlanner.roundUp(monthly))
         }
@@ -313,6 +323,30 @@ struct SavingsCoachView: View {
             }
         }
         Section {
+            Picker("Start saving", selection: $startNow.animation()) {
+                Text("Now").tag(true)
+                Text("Later").tag(false)
+            }
+            .pickerStyle(.segmented)
+            .disabled(startMonths.isEmpty)
+            if !startNow, !startMonths.isEmpty {
+                Picker("Starting in", selection: $startMonth) {
+                    ForEach(startMonths, id: \.self) { Text(monthName($0)).tag($0) }
+                }
+            }
+        } header: {
+            Text("When do you want to start?")
+        } footer: {
+            if startsLater {
+                Text("Pebble reminds you 2 days before \(startMonth.formatted(.dateTime.day().month(.wide))). Nothing changes until then.")
+            } else {
+                Text("Starting now counts this month too, so the amount is spread over \(plan.months) months.")
+            }
+        }
+        .onChange(of: deadline) {
+            if let last = startMonths.last, startMonth > last { startMonth = last }
+        }
+        Section {
             CurrencyField(title: "0", value: $saved, currencyCode: settings.currencyCode)
         } header: {
             Text("Already saved towards it")
@@ -416,6 +450,9 @@ struct SavingsCoachView: View {
                 Text(frequency == .monthly ? "Save \(settings.format(plan.perPayday)) a month"
                                            : "Save \(settings.format(plan.perPayday)) \(frequency == .weekly ? "a week" : "every 2 weeks")")
                     .font(.title2.bold())
+                Text(startsLater ? "Starting in \(monthName(startMonth)), for \(plan.months) \(plan.months == 1 ? "month" : "months")"
+                                 : "Starting this month, for \(plan.months) \(plan.months == 1 ? "month" : "months")")
+                    .font(.subheadline).foregroundStyle(.secondary)
                 status(plan.basis)
             }
             .padding(.vertical, 4)
@@ -642,7 +679,7 @@ struct SavingsCoachView: View {
         let goal = SavingsGoal(name: goalName, symbol: (kind ?? .other).symbol, colorHex: settings.accentTheme.hex,
                                target: target, targetDate: deadline)
         goal.plan = StoredSavingsPlan(monthly: plan.monthly, perPayday: plan.perPayday, frequency: frequency,
-                                      startSaved: saved, start: .now, steps: plan.steps)
+                                      startSaved: saved, start: startsLater ? startMonth : .now, steps: plan.steps)
         context.insert(goal)
         if saved > 0 {
             let initial = GoalContribution(amount: saved, note: "Already saved")
@@ -673,6 +710,12 @@ struct SavingsCoachView: View {
         if income > 0 { settings.monthlyIncome = income }
         try? context.save()
         if showOnHome { settings.homePlanGoalID = goal.id }
+        if startsLater {
+            Task {
+                await NotificationManager.shared.requestAuthorization()
+                NotificationManager.shared.schedulePlanStart(for: goal, monthly: plan.monthly)
+            }
+        }
         return changed
     }
 }

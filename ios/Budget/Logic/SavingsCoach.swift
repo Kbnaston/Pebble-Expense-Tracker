@@ -116,6 +116,8 @@ enum SavingsCoach {
         var otherGoalsMonthly: Decimal = 0
         /// Take-home pay per month as the user entered it; nil uses their recorded income.
         var monthlyIncome: Decimal?
+        /// The first day of the month the plan starts in; nil starts now, counting this month.
+        var startMonth: Date?
     }
 
     // MARK: Plan
@@ -148,14 +150,16 @@ enum SavingsCoach {
 
     static func make(_ answers: Answers, history: [[Insights.Txn]], money: @escaping (Decimal) -> String = plainMoney,
                      now: Date = .now, calendar: Calendar = .current) -> Plan {
+        // A plan that starts later is worked out from its first month, as if that were today.
+        let start = max(answers.startMonth ?? now, now)
         let basis = SavingsPlanner.make(
             target: answers.target, saved: answers.alreadySaved, deadline: answers.deadline, history: history,
             flexibleCategories: Set(answers.cutCategories.map(\.id)), maxCutShare: answers.pace.maxCut,
-            committed: answers.otherGoalsMonthly, income: answers.monthlyIncome, now: now, calendar: calendar)
+            committed: answers.otherGoalsMonthly, income: answers.monthlyIncome, now: start, calendar: calendar)
         let perPayday = SavingsPlanner.roundUp(basis.monthly * 12 / answers.frequency.perYear)
         return Plan(basis: basis, perPayday: perPayday,
-                    steps: steps(answers, basis: basis, perPayday: perPayday, money: money),
-                    milestones: milestones(answers, monthly: basis.monthly, months: basis.months, now: now, calendar: calendar))
+                    steps: steps(answers, basis: basis, perPayday: perPayday, money: money, calendar: calendar),
+                    milestones: milestones(answers, monthly: basis.monthly, months: basis.months, now: start, calendar: calendar))
     }
 
     /// A practical tip for spending less in a category, by its built-in key.
@@ -175,8 +179,14 @@ enum SavingsCoach {
     }
 
     static func steps(_ a: Answers, basis: SavingsPlanner.Plan, perPayday: Decimal,
-                      money: (Decimal) -> String = plainMoney) -> [Step] {
+                      money: (Decimal) -> String = plainMoney, calendar: Calendar = .current) -> [Step] {
         var steps: [Step] = []
+
+        if let start = a.startMonth {
+            let month = start.formatted(Date.FormatStyle(calendar: calendar).month(.wide))
+            steps.append(.init(id: "begin", symbol: "calendar", title: "Start saving in \(month)",
+                               detail: "Pebble reminds you 2 days before. Until then, nothing changes."))
+        }
 
         if let account = a.savingsAccount {
             steps.append(.init(id: "home", symbol: "building.columns.fill", title: "Keep it in \(account)",
@@ -228,11 +238,12 @@ enum SavingsCoach {
         return steps
     }
 
-    /// Where the total should be at the end of each month, up to the target.
+    /// Where the total should be at the end of each month, up to the target. The first is the
+    /// month the plan starts in (this month, when it starts now).
     static func milestones(_ a: Answers, monthly: Decimal, months: Int, now: Date, calendar: Calendar = .current) -> [Milestone] {
-        guard months > 0 else { return [] }
+        guard months > 0, let first = calendar.dateInterval(of: .month, for: now)?.start else { return [] }
         let all = (1...months).compactMap { i -> Milestone? in
-            guard let date = calendar.date(byAdding: .month, value: i, to: now) else { return nil }
+            guard let date = calendar.date(byAdding: .month, value: i - 1, to: first) else { return nil }
             return Milestone(date: date, amount: min(a.alreadySaved + monthly * Decimal(i), a.target))
         }
         guard all.count > 6 else { return all }
