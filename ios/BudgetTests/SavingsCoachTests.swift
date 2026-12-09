@@ -66,6 +66,40 @@ final class SavingsCoachTests: XCTestCase {
         XCTAssertEqual(plan.milestones.last?.amount, 2400)
     }
 
+    func testStartingNowCountsThisMonth() {
+        // 9 Dec, saving $1,500 by 28 Feb: December, January and February, $500 each.
+        let today = calendar.date(from: DateComponents(year: 2026, month: 12, day: 9))!
+        var a = answers(target: 1500, months: 0)
+        a.deadline = calendar.date(from: DateComponents(year: 2027, month: 2, day: 28))!
+        let plan = SavingsCoach.make(a, history: [], now: today, calendar: calendar)
+        XCTAssertEqual(plan.months, 3)
+        XCTAssertEqual(plan.monthly, 500)
+        XCTAssertEqual(plan.milestones.map { calendar.component(.month, from: $0.date) }, [12, 1, 2])
+        XCTAssertEqual(plan.milestones.map(\.amount), [500, 1000, 1500])
+        XCTAssertFalse(plan.steps.contains { $0.id == "begin" })
+    }
+
+    func testStartingLaterSpreadsOverTheMonthsFromThen() {
+        let today = calendar.date(from: DateComponents(year: 2026, month: 12, day: 9))!
+        var a = answers(target: 1500, months: 0)
+        a.deadline = calendar.date(from: DateComponents(year: 2027, month: 2, day: 28))!
+        a.startMonth = calendar.date(from: DateComponents(year: 2027, month: 1, day: 1))!
+        let plan = SavingsCoach.make(a, history: [], now: today, calendar: calendar)
+        XCTAssertEqual(plan.months, 2)
+        XCTAssertEqual(plan.monthly, 750)
+        XCTAssertEqual(plan.milestones.map { calendar.component(.month, from: $0.date) }, [1, 2])
+        XCTAssertEqual(plan.steps.first?.id, "begin")
+        XCTAssertEqual(plan.steps.first?.title, "Start saving in January")
+    }
+
+    func testStartMonthsRunFromNextMonthToTheDeadline() {
+        let today = calendar.date(from: DateComponents(year: 2026, month: 12, day: 9))!
+        let deadline = calendar.date(from: DateComponents(year: 2027, month: 2, day: 28))!
+        let months = GoalMath.startMonths(deadline: deadline, now: today, calendar: calendar)
+        XCTAssertEqual(months.map { calendar.component(.month, from: $0) }, [1, 2])
+        XCTAssertTrue(months.allSatisfy { calendar.component(.day, from: $0) == 1 })
+    }
+
     func testFindsTheUsualPayday() {
         let dates = [25, 25, 24].map { calendar.date(from: DateComponents(year: 2026, month: 9, day: $0))! }
         XCTAssertEqual(SavingsCoach.usualPayday(dates, calendar: calendar), 25)

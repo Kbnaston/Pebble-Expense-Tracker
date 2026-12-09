@@ -68,11 +68,26 @@ enum GoalMath {
         return remaining / Decimal(monthsUntil(deadline, now: now, calendar: calendar))
     }
 
-    /// Whole months from today to the deadline (at least 1). Compares calendar days, so a
-    /// date picked as "30 May" counts the same whatever the time of day.
+    /// Months left to save in, counting the current month (at least 1). A part month counts as a
+    /// whole one, so on 9 Dec a 28 Feb deadline gives 3: December, January and February.
+    /// Compares calendar days, so a date picked as "30 May" counts the same whatever the time of day.
     static func monthsUntil(_ deadline: Date, now: Date = .now, calendar: Calendar = .current) -> Int {
-        let months = calendar.dateComponents([.month], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: deadline)).month ?? 0
+        let gap = calendar.dateComponents([.month, .day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: deadline))
+        let months = (gap.month ?? 0) + ((gap.day ?? 0) > 0 ? 1 : 0)
         return max(months, 1)
+    }
+
+    /// The first day of each month from next month up to the deadline's month: the months a
+    /// plan can be set to start in.
+    static func startMonths(deadline: Date, now: Date = .now, calendar: Calendar = .current) -> [Date] {
+        guard let thisMonth = calendar.dateInterval(of: .month, for: now)?.start else { return [] }
+        var months: [Date] = []
+        var next = calendar.date(byAdding: .month, value: 1, to: thisMonth)
+        while let month = next, month <= deadline, months.count < 120 {
+            months.append(month)
+            next = calendar.date(byAdding: .month, value: 1, to: month)
+        }
+        return months
     }
 }
 

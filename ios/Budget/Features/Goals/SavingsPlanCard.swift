@@ -16,6 +16,7 @@ struct SavingsPlanCard: View {
     /// This month's share, worked out from where the goal stood when the month began,
     /// so it doesn't shrink as you add money.
     private var monthlyTarget: Decimal? {
+        guard goal.startsLater == nil else { return nil }
         let start = MonthRange.interval(containing: .now).start
         return GoalMath.monthlyNeeded(target: goal.target, saved: goal.saved - savedThisMonth, deadline: goal.targetDate, now: start)
             .map(SavingsPlanner.roundUp)
@@ -46,6 +47,11 @@ struct SavingsPlanCard: View {
                         }
                     }
 
+                    if !goal.isComplete, let start = goal.startsLater, let monthly = goal.monthlyNeeded {
+                        Label("Starts in \(start.formatted(.dateTime.month(.wide))): \(settings.format(SavingsPlanner.roundUp(monthly))) a month",
+                              systemImage: "calendar")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
                     if goal.isComplete {
                         Label("Goal reached. Nice work!", systemImage: "party.popper")
                             .font(.subheadline.weight(.medium)).foregroundStyle(Theme.positive)
