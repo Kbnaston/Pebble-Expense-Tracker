@@ -21,7 +21,7 @@ enum SavingsPlanner {
     }
 
     struct Plan {
-        /// What to put aside each month.
+        /// The most to put aside in any one month (a full month; a part month needs less).
         var monthly: Decimal
         var weekly: Decimal
         var months: Int
@@ -35,6 +35,10 @@ enum SavingsPlanner {
         var shortBy: Decimal
         /// A later date that would fit, when the chosen one doesn't.
         var suggestedDate: Date?
+        /// What to save in each month, split by day (see `GoalMath.schedule`).
+        var schedule: [GoalMath.MonthShare] = []
+        /// What to save in the first month of the plan.
+        var firstMonth: Decimal { schedule.first?.amount ?? monthly }
 
         /// Money usually left over each month before saving.
         var free: Decimal { usualIncome - usualSpending }
@@ -51,8 +55,9 @@ enum SavingsPlanner {
                      committed: Decimal = 0, income incomeOverride: Decimal? = nil,
                      now: Date = .now, calendar: Calendar = .current) -> Plan {
         let remaining = max(target - saved, 0)
-        let months = GoalMath.monthsUntil(deadline, now: now, calendar: calendar)
-        let monthly = roundUp(remaining / Decimal(months))
+        let schedule = GoalMath.schedule(remaining, from: now, to: deadline, calendar: calendar)
+        let months = max(schedule.count, 1)
+        let monthly = schedule.map(\.amount).max() ?? remaining
         let weekly = roundUp(monthly * 12 / 52)
 
         let activeMonths = history.filter { !$0.isEmpty }
@@ -64,7 +69,7 @@ enum SavingsPlanner {
         let usualByCategory = Insights.totalsByCategory(counted).mapValues { $0 / count }
 
         var plan = Plan(monthly: monthly, weekly: weekly, months: months, usualIncome: income, usualSpending: spending,
-                        hasHistory: !activeMonths.isEmpty, cuts: [], shortBy: 0, suggestedDate: nil)
+                        hasHistory: !activeMonths.isEmpty, cuts: [], shortBy: 0, suggestedDate: nil, schedule: schedule)
         guard plan.hasHistory, remaining > 0 else { return plan }
 
         // Without recorded income Pebble can't tell what's free, so cuts cover the whole amount.
