@@ -53,7 +53,8 @@ final class BudgetLogicTests: XCTestCase {
 
     func testMonthlyNeeded() {
         let now = date(2026, 1, 1)
-        XCTAssertEqual(GoalMath.monthlyNeeded(target: 1200, saved: 0, deadline: date(2026, 7, 1), now: now, calendar: utc), 200)
+        // 181 days to 1 July; a 31-day month needs 1,200 × 31 ÷ 181 = 205.5, rounded up.
+        XCTAssertEqual(GoalMath.monthlyNeeded(target: 1200, saved: 0, deadline: date(2026, 7, 1), now: now, calendar: utc), 206)
         XCTAssertEqual(GoalMath.monthlyNeeded(target: 1200, saved: 1200, deadline: date(2026, 7, 1), now: now, calendar: utc), 0)
         XCTAssertEqual(GoalMath.monthlyNeeded(target: 500, saved: 0, deadline: date(2026, 1, 10), now: now, calendar: utc), 500)
         XCTAssertNil(GoalMath.monthlyNeeded(target: 1200, saved: 0, deadline: nil, now: now, calendar: utc))
