@@ -199,8 +199,8 @@ private struct DashboardContent: View {
             }
             HStack(spacing: 8) {
                 miniTile("In accounts", inAccounts) { selectedTab = .accounts }
-                NavigationLink { TransactionsView(month: month) } label: { miniTileLabel("Spent", spent) }
-                NavigationLink { TransactionsView(month: month) } label: { miniTileLabel("Income", income, color: Theme.positive) }
+                NavigationLink { TransactionsView(month: month) } label: { miniTileLabel("Spent", spent, dot: Theme.warning) }
+                NavigationLink { TransactionsView(month: month) } label: { miniTileLabel("Income", income, color: Theme.positive, dot: Theme.positive) }
             }
             .buttonStyle(.plain)
         }
@@ -222,9 +222,13 @@ private struct DashboardContent: View {
         Button(action: action) { miniTileLabel(title, amount) }
     }
 
-    private func miniTileLabel(_ title: String, _ amount: Decimal, color: Color = .primary) -> some View {
+    /// A small stat tile. The coloured dot is the same colour code used everywhere: gold accounts, orange spending, green income.
+    private func miniTileLabel(_ title: String, _ amount: Decimal, color: Color = .primary, dot: Color? = nil) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 5) {
+                Circle().fill(dot ?? Theme.accent).frame(width: 7, height: 7).accessibilityHidden(true)
+                Text(title).font(.caption).foregroundStyle(.secondary)
+            }
             MoneyText(amount: amount).font(.subheadline.weight(.semibold)).foregroundStyle(color)
                 .minimumScaleFactor(0.7).lineLimit(1)
         }
@@ -294,7 +298,8 @@ private struct DashboardContent: View {
                             .foregroundStyle(left >= 0 ? Color.primary : Theme.negative)
                     }
                     let progress = (spent / budgeted).doubleValue
-                    ProgressBar(value: progress, tint: Theme.budgetColor(progress: progress, warningAt: settings.budgetWarningThreshold))
+                    PebbleProgress(value: progress, tint: Theme.budgetColor(progress: progress, warningAt: settings.budgetWarningThreshold),
+                                   pace: isCurrentMonth ? MonthRange.elapsedFraction(of: interval) : nil)
                     Text(heroCaption).font(.caption).foregroundStyle(.secondary)
                 } else {
                     Label("Set monthly budgets", systemImage: "plus")

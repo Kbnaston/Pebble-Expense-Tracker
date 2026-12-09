@@ -64,7 +64,7 @@ struct SavingsPlanCard: View {
                                 Text("\(settings.format(max(savedThisMonth, 0))) of \(settings.format(target))")
                                     .font(.subheadline.weight(.medium)).monospacedDigit()
                             }
-                            ProgressBar(value: progress, tint: progress >= 1 ? Theme.positive : Theme.accent)
+                            PebbleProgress(value: progress, tint: progress >= 1 ? Theme.positive : Theme.accent)
                         }
                     }
 
