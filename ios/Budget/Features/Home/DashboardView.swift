@@ -138,12 +138,14 @@ private struct DashboardContent: View {
             safeToSpendCard
             if !accounts.isEmpty { accountStrip }
             if let alert = topAlert { alertBanner(alert.category, spent: alert.spent, limit: alert.limit) }
+            recentSection
+            if !upcomingBills.isEmpty { billsSection }
+            if !homeBudgets.isEmpty { budgetsSection }
             if isCurrentMonth, let plan = goals.first(where: { $0.id == settings.homePlanGoalID }) {
                 SavingsPlanCard(goal: plan)
             }
+            if isCurrentMonth { InsightsCard(limit: 1) }
             SpendingCard(entries: monthEntries, month: month)
-            if !upcomingBills.isEmpty { billsSection }
-            recentSection
         }
     }
 
@@ -298,6 +300,42 @@ private struct DashboardContent: View {
                         in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
+    }
+
+    /// The everyday budgets that most need watching: the three furthest through their limit.
+    /// Rent and bills are left out; they're paid in one go and have their own section.
+    private var homeBudgets: [(category: BudgetCategory, spent: Decimal)] {
+        categories.compactMap { category -> (BudgetCategory, Decimal)? in
+            guard !category.isIncome, let limit = category.monthlyLimit, limit > 0,
+                  !AlertRules.skipsBudgetAlerts(categoryKey: category.key) else { return nil }
+            return (category, category.spent(in: interval))
+        }
+        .sorted { ($0.1 / ($0.0.monthlyLimit ?? 1)) > ($1.1 / ($1.0.monthlyLimit ?? 1)) }
+        .prefix(3)
+        .map { (category: $0.0, spent: $0.1) }
+    }
+
+    private var budgetsSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: "Budgets") {
+                Button("See all") {
+                    planSection = .budgets
+                    selectedTab = .plan
+                }
+            }
+            VStack(spacing: 0) {
+                ForEach(homeBudgets, id: \.category.id) { item in
+                    NavigationLink {
+                        CategoryDetailView(category: item.category, interval: interval)
+                    } label: {
+                        BudgetRow(category: item.category, spent: item.spent, interval: interval)
+                    }
+                    .buttonStyle(.plain)
+                    if item.category.id != homeBudgets.last?.category.id { Divider().padding(.leading, 48) }
+                }
+            }
+            .card(padding: 12)
+        }
     }
 
     private var billsSection: some View {
